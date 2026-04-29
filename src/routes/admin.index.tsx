@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,13 +18,11 @@ function SettingsPage() {
   const [galleryText, setGalleryText] = useState("");
 
   useEffect(() => {
-    supabase.from("wedding_settings").select("*").limit(1).maybeSingle().then(({ data }) => {
-      if (data) {
-        const parsed = { ...data, gallery_images: Array.isArray(data.gallery_images) ? (data.gallery_images as string[]) : [] } as WeddingSettings;
-        setS(parsed);
-        setGalleryText(parsed.gallery_images.join("\n"));
-      }
-    });
+    api.getSettings().then((data) => {
+      const parsed = { ...data, gallery_images: Array.isArray(data.gallery_images) ? data.gallery_images : [] };
+      setS(parsed);
+      setGalleryText(parsed.gallery_images.join("\n"));
+    }).catch((e) => toast.error(e.message));
   }, []);
 
   if (!s) return <p>Բեռնվում է...</p>;
@@ -34,22 +32,25 @@ function SettingsPage() {
   const save = async () => {
     setBusy(true);
     const gallery = galleryText.split("\n").map((x) => x.trim()).filter(Boolean);
-    const { error } = await supabase.from("wedding_settings").update({
-      bride_name: s.bride_name,
-      groom_name: s.groom_name,
-      wedding_date: s.wedding_date,
-      cover_image_url: s.cover_image_url,
-      couple_photo_url: s.couple_photo_url,
-      invitation_text: s.invitation_text,
-      invitation_image_1: s.invitation_image_1,
-      invitation_image_2: s.invitation_image_2,
-      gallery_images: gallery,
-      thank_you_text: s.thank_you_text,
-      updated_at: new Date().toISOString(),
-    }).eq("id", s.id);
-    setBusy(false);
-    if (error) return toast.error(error.message);
-    toast.success("Պահպանված է");
+    try {
+      await api.updateSettings(s.id, {
+        bride_name: s.bride_name,
+        groom_name: s.groom_name,
+        wedding_date: s.wedding_date,
+        cover_image_url: s.cover_image_url,
+        couple_photo_url: s.couple_photo_url,
+        invitation_text: s.invitation_text,
+        invitation_image_1: s.invitation_image_1,
+        invitation_image_2: s.invitation_image_2,
+        gallery_images: gallery,
+        thank_you_text: s.thank_you_text,
+      });
+      toast.success("Պահպանված է");
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   // Format datetime-local value
