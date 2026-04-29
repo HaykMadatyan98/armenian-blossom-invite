@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useWeddingData, fallbackGallery } from "@/hooks/useWeddingData";
 import { Envelope } from "@/components/wedding/Envelope";
@@ -18,6 +18,29 @@ export const Route = createFileRoute("/")({
   }),
   component: Index,
 });
+
+/**
+ * Builds a shareable map URL from explicit map URL or coordinates.
+ */
+function getMapUrl(event: { map_url: string | null; latitude: number | null; longitude: number | null; address: string }) {
+  if (event.map_url) return event.map_url;
+  if (event.latitude !== null && event.longitude !== null) {
+    return `https://maps.google.com/?q=${event.latitude},${event.longitude}`;
+  }
+  return `https://maps.google.com/?q=${encodeURIComponent(event.address)}`;
+}
+
+/**
+ * Shares location through Web Share API when available.
+ */
+async function shareLocation(title: string, url: string) {
+  if (!navigator.share) return;
+  try {
+    await navigator.share({ title, url });
+  } catch {
+    // User may cancel share sheet; no action needed.
+  }
+}
 
 function Index() {
   const { settings, events, loading, error } = useWeddingData();
@@ -50,11 +73,11 @@ function Index() {
         <section className="min-h-screen flex flex-col items-center justify-center px-6 py-16 text-center">
           <p className="font-display text-sm tracking-[0.4em] text-primary uppercase mb-4">Հարսանիք</p>
           <h1 className="font-display text-5xl sm:text-7xl text-rose-deep mb-2">
-            {settings.bride_name}
+            {settings.groom_name}
           </h1>
           <p className="font-display text-3xl text-primary my-2">&</p>
           <h1 className="font-display text-5xl sm:text-7xl text-rose-deep mb-8">
-            {settings.groom_name}
+          {settings.bride_name}
           </h1>
 
           <div className="relative w-64 h-64 sm:w-80 sm:h-80 rounded-full overflow-hidden border-4 border-card shadow-romantic mb-8">
@@ -97,6 +120,7 @@ function Index() {
             <div className="space-y-6">
               {events.map((ev) => {
                 const t = new Date(ev.event_time);
+                const mapUrl = getMapUrl(ev);
                 return (
                   <div key={ev.id} className="bg-card rounded-2xl p-6 shadow-romantic border border-primary/15 flex flex-col sm:flex-row gap-4">
                     <div className="sm:w-32 flex-shrink-0 text-center sm:text-left">
@@ -106,6 +130,25 @@ function Index() {
                     <div className="flex-1">
                       <h3 className="font-display text-2xl text-rose-deep mb-1">{ev.title}</h3>
                       <p className="text-sm text-foreground/80 flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-primary" />{ev.address}</p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <a
+                          href={mapUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center rounded-md border border-primary/30 px-3 py-1.5 text-xs text-primary hover:bg-primary/10"
+                        >
+                          Բացել քարտեզում
+                        </a>
+                        {typeof navigator !== "undefined" && navigator.share && (
+                          <button
+                            type="button"
+                            onClick={() => shareLocation(ev.title, mapUrl)}
+                            className="inline-flex items-center rounded-md border border-primary/30 px-3 py-1.5 text-xs text-primary hover:bg-primary/10"
+                          >
+                            Կիսվել հասցեով
+                          </button>
+                        )}
+                      </div>
                       {ev.description && <p className="text-sm text-muted-foreground mt-2">{ev.description}</p>}
                     </div>
                   </div>
@@ -138,7 +181,6 @@ function Index() {
           <p className="font-display text-2xl text-primary">
             {settings.bride_name} <span className="mx-2">&</span> {settings.groom_name}
           </p>
-          <Link to="/admin" className="inline-block mt-16 text-xs text-muted-foreground/60 hover:text-muted-foreground">Ադմին</Link>
         </section>
       </main>
     </>

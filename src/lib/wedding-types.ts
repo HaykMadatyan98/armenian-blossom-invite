@@ -18,6 +18,9 @@ export type WeddingEvent = {
   title: string;
   event_time: string;
   address: string;
+  latitude: number | null;
+  longitude: number | null;
+  map_url: string | null;
   description: string | null;
   display_order: number;
 };

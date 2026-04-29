@@ -17,7 +17,7 @@ export function Envelope({ brideName, groomName, onOpen }: { brideName: string; 
       {petals.map((_, i) => (
         <span
           key={i}
-          className="absolute text-primary/40 animate-petal"
+          className="absolute -top-[30px] text-primary/40 animate-petal"
           style={{
             left: `${Math.random() * 100}%`,
             fontSize: `${12 + Math.random() * 18}px`,
@@ -54,7 +54,7 @@ export function Envelope({ brideName, groomName, onOpen }: { brideName: string; 
           </div>
         </div>
         <p className="mt-8 font-display text-3xl sm:text-4xl text-rose-deep tracking-wide">
-          {brideName} <span className="text-primary mx-2">&</span> {groomName}
+          {groomName} <span className="text-primary mx-2">&</span> {brideName}
         </p>
         <p className="mt-3 text-sm text-muted-foreground tracking-widest uppercase">Սեղմեք բացելու համար</p>
       </button>

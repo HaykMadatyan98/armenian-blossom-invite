@@ -14,6 +14,15 @@ export class Event {
   @Column()
   address: string;
 
+  @Column({ type: "decimal", precision: 10, scale: 7, nullable: true })
+  latitude: number | null;
+
+  @Column({ type: "decimal", precision: 10, scale: 7, nullable: true })
+  longitude: number | null;
+
+  @Column({ type: "varchar", length: 1000, nullable: true })
+  map_url: string | null;
+
   @Column({ type: "text", nullable: true })
   description: string | null;
 
