@@ -139,7 +139,7 @@ function Index() {
                         >
                           Բացել քարտեզում
                         </a>
-                        {typeof navigator !== "undefined" && navigator.share && (
+                        {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
                           <button
                             type="button"
                             onClick={() => shareLocation(ev.title, mapUrl)}

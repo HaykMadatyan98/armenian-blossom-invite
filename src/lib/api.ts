@@ -1,63 +1,60 @@
+import { supabase } from "@/integrations/supabase/client";
 import type { WeddingSettings, WeddingEvent, Rsvp } from "./wedding-types";
 
-const BASE = (import.meta.env.VITE_API_URL as string | undefined) || "http://localhost:3001/api";
-const TOKEN_KEY = "wedding_admin_token";
-
-export const tokenStore = {
-  get: () => (typeof window !== "undefined" ? localStorage.getItem(TOKEN_KEY) : null),
-  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
-};
-
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = tokenStore.get();
-  const res = await fetch(`${BASE}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
-  });
-  if (!res.ok) {
-    let msg = res.statusText;
-    try {
-      const j = await res.json();
-      msg = (j.message && (Array.isArray(j.message) ? j.message.join(", ") : j.message)) || msg;
-    } catch {}
-    throw new Error(msg);
-  }
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+function unwrap<T>({ data, error }: { data: T | null; error: any }): T {
+  if (error) throw new Error(error.message);
+  return data as T;
 }
 
-export const api = {
-  // public
-  getSettings: () => request<WeddingSettings>("/settings"),
-  listEvents: () => request<WeddingEvent[]>("/events"),
-  submitRsvp: (data: Omit<Rsvp, "id" | "created_at">) =>
-    request<Rsvp>("/rsvps", { method: "POST", body: JSON.stringify(data) }),
+const normalizeSettings = (s: any): WeddingSettings => ({
+  ...s,
+  gallery_images: Array.isArray(s.gallery_images) ? s.gallery_images : [],
+});
 
-  // auth
-  login: (email: string, password: string) =>
-    request<{ token: string; user: { id: string; email: string; role: string } }>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    }),
-  signup: (email: string, password: string) =>
-    request<{ token: string; user: { id: string; email: string; role: string } }>("/auth/signup", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    }),
-  me: () => request<{ id: string; email: string; role: string }>("/auth/me"),
+export const api = {
+  getSettings: async (): Promise<WeddingSettings> => {
+    const res = await supabase.from("wedding_settings").select("*").limit(1).maybeSingle();
+    const row = unwrap(res);
+    if (!row) throw new Error("Settings not found");
+    return normalizeSettings(row);
+  },
+
+  listEvents: async (): Promise<WeddingEvent[]> => {
+    const res = await supabase.from("events").select("*").order("display_order", { ascending: true });
+    return (unwrap(res) as any[]) as WeddingEvent[];
+  },
+
+  submitRsvp: async (data: Omit<Rsvp, "id" | "created_at">): Promise<Rsvp> => {
+    const res = await supabase.from("rsvps").insert({
+      guest_name: data.guest_name,
+      side: data.side,
+      attending: data.attending,
+      guest_count: data.guest_count,
+      event_ids: data.event_ids,
+    }).select().single();
+    return unwrap(res) as Rsvp;
+  },
 
   // admin
-  updateSettings: (id: string, patch: Partial<WeddingSettings>) =>
-    request<WeddingSettings>(`/settings/${id}`, { method: "PUT", body: JSON.stringify(patch) }),
-  createEvent: (data: Omit<WeddingEvent, "id">) =>
-    request<WeddingEvent>("/events", { method: "POST", body: JSON.stringify(data) }),
-  updateEvent: (id: string, data: Partial<WeddingEvent>) =>
-    request<WeddingEvent>(`/events/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  deleteEvent: (id: string) => request<{ ok: true }>(`/events/${id}`, { method: "DELETE" }),
-  listRsvps: () => request<Rsvp[]>("/rsvps"),
+  updateSettings: async (id: string, patch: Partial<WeddingSettings>): Promise<WeddingSettings> => {
+    const res = await supabase.from("wedding_settings").update(patch as any).eq("id", id).select().single();
+    return normalizeSettings(unwrap(res));
+  },
+  createEvent: async (data: Omit<WeddingEvent, "id">): Promise<WeddingEvent> => {
+    const res = await supabase.from("events").insert(data as any).select().single();
+    return unwrap(res) as WeddingEvent;
+  },
+  updateEvent: async (id: string, data: Partial<WeddingEvent>): Promise<WeddingEvent> => {
+    const res = await supabase.from("events").update(data as any).eq("id", id).select().single();
+    return unwrap(res) as WeddingEvent;
+  },
+  deleteEvent: async (id: string): Promise<{ ok: true }> => {
+    const { error } = await supabase.from("events").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  },
+  listRsvps: async (): Promise<Rsvp[]> => {
+    const res = await supabase.from("rsvps").select("*").order("created_at", { ascending: false });
+    return (unwrap(res) as any[]) as Rsvp[];
+  },
 };
