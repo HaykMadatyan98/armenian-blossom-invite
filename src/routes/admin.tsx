@@ -34,7 +34,7 @@ function AdminLayout() {
   }
 
   if (authState !== "admin") {
-    return <AuthScreen authState={authState} />;
+    return <AuthScreen authState={authState} onLoggedIn={check} />;
   }
 
   const tabs = [
