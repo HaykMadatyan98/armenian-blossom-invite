@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import type { WeddingSettings, WeddingEvent } from "@/lib/wedding-types";
 
 import couplePlaceholder from "@/assets/couple-placeholder.jpg";
@@ -10,29 +10,30 @@ export function useWeddingData() {
   const [settings, setSettings] = useState<WeddingSettings | null>(null);
   const [events, setEvents] = useState<WeddingEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
-      const [{ data: s }, { data: e }] = await Promise.all([
-        supabase.from("wedding_settings").select("*").limit(1).maybeSingle(),
-        supabase.from("events").select("*").order("display_order"),
-      ]);
-      if (s) {
+      try {
+        const [s, e] = await Promise.all([api.getSettings(), api.listEvents()]);
         setSettings({
           ...s,
-          gallery_images: Array.isArray(s.gallery_images) ? (s.gallery_images as string[]) : [],
+          gallery_images: Array.isArray(s.gallery_images) ? s.gallery_images : [],
           cover_image_url: s.cover_image_url || couplePlaceholder,
           couple_photo_url: s.couple_photo_url || couplePlaceholder,
           invitation_image_1: s.invitation_image_1 || floral1,
           invitation_image_2: s.invitation_image_2 || floral2,
-        } as WeddingSettings);
+        });
+        setEvents(e);
+      } catch (err: any) {
+        setError(err.message || "Failed to load");
+      } finally {
+        setLoading(false);
       }
-      if (e) setEvents(e as WeddingEvent[]);
-      setLoading(false);
     })();
   }, []);
 
-  return { settings, events, loading };
+  return { settings, events, loading, error };
 }
 
 export const fallbackGallery = [couplePlaceholder, floral1, floral2, couplePlaceholder];
