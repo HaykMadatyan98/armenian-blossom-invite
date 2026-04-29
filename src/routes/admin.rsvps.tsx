@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import type { Rsvp, WeddingEvent } from "@/lib/wedding-types";
 
@@ -13,12 +13,8 @@ function RsvpsPage() {
   const [events, setEvents] = useState<WeddingEvent[]>([]);
 
   useEffect(() => {
-    supabase.from("rsvps").select("*").order("created_at", { ascending: false }).then(({ data }) => {
-      if (data) setRsvps(data as Rsvp[]);
-    });
-    supabase.from("events").select("*").then(({ data }) => {
-      if (data) setEvents(data as WeddingEvent[]);
-    });
+    api.listRsvps().then(setRsvps).catch(() => {});
+    api.listEvents().then(setEvents).catch(() => {});
   }, []);
 
   const eventTitle = (id: string) => events.find((e) => e.id === id)?.title || "—";
