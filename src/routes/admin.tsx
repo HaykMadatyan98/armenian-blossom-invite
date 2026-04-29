@@ -1,6 +1,6 @@
-import { createFileRoute, Outlet, Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Outlet, Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { api, tokenStore } from "@/lib/api";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,30 +11,34 @@ export const Route = createFileRoute("/admin")({
   component: AdminLayout,
 });
 
+type AuthState = "loading" | "unauth" | "auth-no-role" | "admin";
+
 function AdminLayout() {
-  const [authState, setAuthState] = useState<"loading" | "unauth" | "auth-no-role" | "admin">("loading");
-  const navigate = useNavigate();
+  const [authState, setAuthState] = useState<AuthState>("loading");
   const path = useRouterState({ select: (s) => s.location.pathname });
 
   const check = async () => {
-    if (!tokenStore.get()) { setAuthState("unauth"); return; }
-    try {
-      const me = await api.me();
-      setAuthState(me.role === "admin" ? "admin" : "auth-no-role");
-    } catch {
-      tokenStore.clear();
-      setAuthState("unauth");
-    }
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) { setAuthState("unauth"); return; }
+    const { data: roles } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", session.user.id);
+    setAuthState(roles?.some((r) => r.role === "admin") ? "admin" : "auth-no-role");
   };
 
-  useEffect(() => { check(); }, []);
+  useEffect(() => {
+    check();
+    const { data: sub } = supabase.auth.onAuthStateChange(() => check());
+    return () => sub.subscription.unsubscribe();
+  }, []);
 
   if (authState === "loading") {
     return <div className="min-h-screen flex items-center justify-center">Բեռնվում է...</div>;
   }
 
   if (authState !== "admin") {
-    return <AuthScreen authState={authState} onLoggedIn={check} />;
+    return <AuthScreen authState={authState} />;
   }
 
   const tabs = [
@@ -42,6 +46,11 @@ function AdminLayout() {
     { to: "/admin/events", label: "Իրադարձություններ" },
     { to: "/admin/rsvps", label: "Պատասխաններ" },
   ];
+
+  const logout = async () => {
+    await supabase.auth.signOut();
+    setAuthState("unauth");
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -54,7 +63,7 @@ function AdminLayout() {
                 {t.label}
               </Link>
             ))}
-            <Button variant="ghost" size="sm" onClick={() => { tokenStore.clear(); setAuthState("unauth"); navigate({ to: "/admin" }); }}>Ելք</Button>
+            <Button variant="ghost" size="sm" onClick={logout}>Ելք</Button>
           </div>
         </div>
       </header>
@@ -65,7 +74,7 @@ function AdminLayout() {
   );
 }
 
-function AuthScreen({ authState, onLoggedIn }: { authState: "unauth" | "auth-no-role"; onLoggedIn: () => void }) {
+function AuthScreen({ authState }: { authState: "unauth" | "auth-no-role" }) {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -75,12 +84,19 @@ function AuthScreen({ authState, onLoggedIn }: { authState: "unauth" | "auth-no-
     e.preventDefault();
     setBusy(true);
     try {
-      const res = mode === "signup" ? await api.signup(email, password) : await api.login(email, password);
-      tokenStore.set(res.token);
       if (mode === "signup") {
-        toast.success("Հաշիվ ստեղծվեց։ Ադմին իրավունքը պետք է տրվի սերվերում (DB-ում փոխեք role='admin')։");
+        const redirectUrl = `${window.location.origin}/admin`;
+        const { error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: redirectUrl },
+        });
+        if (error) throw error;
+        toast.success("Հաշիվ ստեղծվեց։ Ադմին իրավունքը պետք է տրվի `user_roles` աղյուսակում։");
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
       }
-      onLoggedIn();
     } catch (err: any) {
       toast.error(err.message || "Սխալ");
     } finally {
@@ -93,10 +109,10 @@ function AuthScreen({ authState, onLoggedIn }: { authState: "unauth" | "auth-no-
       <div className="w-full max-w-md bg-card rounded-3xl p-8 shadow-romantic border">
         <h1 className="font-display text-3xl text-rose-deep text-center mb-2">Ադմին մուտք</h1>
         {authState === "auth-no-role" ? (
-          <div className="text-sm text-center text-muted-foreground mb-4">
+          <div className="text-sm text-center text-muted-foreground mb-4 space-y-3">
             <p>Ձեր հաշիվը չունի ադմին իրավունք։</p>
-            <p className="mt-2">Փոխեք ձեր օգտատիրոջ <code className="text-xs bg-muted px-1 rounded">role</code>-ը <code className="text-xs bg-muted px-1 rounded">admin</code> PostgreSQL-ում, կամ վերագործարկեք seed-ը։</p>
-            <Button variant="ghost" className="mt-4" onClick={() => { tokenStore.clear(); window.location.reload(); }}>Ելք</Button>
+            <p>Ավելացրեք ձեր օգտատիրոջ id-ն <code className="text-xs bg-muted px-1 rounded">user_roles</code> աղյուսակում <code className="text-xs bg-muted px-1 rounded">role='admin'</code>-ով։</p>
+            <Button variant="ghost" onClick={() => supabase.auth.signOut()}>Ելք</Button>
           </div>
         ) : (
           <form onSubmit={submit} className="space-y-4 mt-6">
