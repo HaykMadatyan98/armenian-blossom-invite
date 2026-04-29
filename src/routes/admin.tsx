@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { api, tokenStore } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,26 +16,25 @@ function AdminLayout() {
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
 
-  useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
-      check(session?.user.id);
-    });
-    supabase.auth.getSession().then(({ data }) => check(data.session?.user.id));
-    return () => sub.subscription.unsubscribe();
-  }, []);
-
-  const check = async (uid?: string) => {
-    if (!uid) { setAuthState("unauth"); return; }
-    const { data } = await supabase.from("user_roles").select("role").eq("user_id", uid).eq("role", "admin").maybeSingle();
-    setAuthState(data ? "admin" : "auth-no-role");
+  const check = async () => {
+    if (!tokenStore.get()) { setAuthState("unauth"); return; }
+    try {
+      const me = await api.me();
+      setAuthState(me.role === "admin" ? "admin" : "auth-no-role");
+    } catch {
+      tokenStore.clear();
+      setAuthState("unauth");
+    }
   };
+
+  useEffect(() => { check(); }, []);
 
   if (authState === "loading") {
     return <div className="min-h-screen flex items-center justify-center">Բեռնվում է...</div>;
   }
 
   if (authState !== "admin") {
-    return <AuthScreen authState={authState} />;
+    return <AuthScreen authState={authState} onLoggedIn={check} />;
   }
 
   const tabs = [
@@ -55,7 +54,7 @@ function AdminLayout() {
                 {t.label}
               </Link>
             ))}
-            <Button variant="ghost" size="sm" onClick={async () => { await supabase.auth.signOut(); navigate({ to: "/admin" }); }}>Ելք</Button>
+            <Button variant="ghost" size="sm" onClick={() => { tokenStore.clear(); setAuthState("unauth"); navigate({ to: "/admin" }); }}>Ելք</Button>
           </div>
         </div>
       </header>
@@ -66,7 +65,7 @@ function AdminLayout() {
   );
 }
 
-function AuthScreen({ authState }: { authState: "unauth" | "auth-no-role" }) {
+function AuthScreen({ authState, onLoggedIn }: { authState: "unauth" | "auth-no-role"; onLoggedIn: () => void }) {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -75,19 +74,17 @@ function AuthScreen({ authState }: { authState: "unauth" | "auth-no-role" }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    if (mode === "signup") {
-      const { error } = await supabase.auth.signUp({
-        email, password,
-        options: { emailRedirectTo: `${window.location.origin}/admin` },
-      });
+    try {
+      const res = mode === "signup" ? await api.signup(email, password) : await api.login(email, password);
+      tokenStore.set(res.token);
+      if (mode === "signup") {
+        toast.success("Հաշիվ ստեղծվեց։ Ադմին իրավունքը պետք է տրվի սերվերում (DB-ում փոխեք role='admin')։");
+      }
+      onLoggedIn();
+    } catch (err: any) {
+      toast.error(err.message || "Սխալ");
+    } finally {
       setBusy(false);
-      if (error) return toast.error(error.message);
-      toast.success("Հաշիվ ստեղծվեց։ Հիմա մուտք գործեք։ Ադմին իրավունք պետք է ձեռքով տրվի։");
-      setMode("login");
-    } else {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      setBusy(false);
-      if (error) return toast.error(error.message);
     }
   };
 
@@ -98,8 +95,8 @@ function AuthScreen({ authState }: { authState: "unauth" | "auth-no-role" }) {
         {authState === "auth-no-role" ? (
           <div className="text-sm text-center text-muted-foreground mb-4">
             <p>Ձեր հաշիվը չունի ադմին իրավունք։</p>
-            <p className="mt-2">Հարցրեք ադմինիստրատորին ավելացնել ձեր <code className="text-xs bg-muted px-1 rounded">user_id</code>-ը <code className="text-xs bg-muted px-1 rounded">user_roles</code> աղյուսակում որպես <code className="text-xs bg-muted px-1 rounded">admin</code>։</p>
-            <Button variant="ghost" className="mt-4" onClick={() => supabase.auth.signOut()}>Ելք</Button>
+            <p className="mt-2">Փոխեք ձեր օգտատիրոջ <code className="text-xs bg-muted px-1 rounded">role</code>-ը <code className="text-xs bg-muted px-1 rounded">admin</code> PostgreSQL-ում, կամ վերագործարկեք seed-ը։</p>
+            <Button variant="ghost" className="mt-4" onClick={() => { tokenStore.clear(); window.location.reload(); }}>Ելք</Button>
           </div>
         ) : (
           <form onSubmit={submit} className="space-y-4 mt-6">

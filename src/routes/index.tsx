@@ -20,12 +20,20 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { settings, events, loading } = useWeddingData();
+  const { settings, events, loading, error } = useWeddingData();
   const [opened, setOpened] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  if (loading || !settings) {
+  if (loading) {
     return <div className="min-h-screen flex items-center justify-center bg-gradient-soft text-muted-foreground">Բեռնվում է...</div>;
+  }
+  if (error || !settings) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-soft text-muted-foreground p-6 text-center">
+        <p>Չհաջողվեց կապվել սերվերի հետ։</p>
+        <p className="text-xs mt-2 opacity-60">{error}</p>
+      </div>
+    );
   }
 
   const gallery = settings.gallery_images.length > 0 ? settings.gallery_images : fallbackGallery;

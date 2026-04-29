@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,20 +18,21 @@ function EventsPage() {
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
-    const { data } = await supabase.from("events").select("*").order("display_order");
-    if (data) setEvents(data as WeddingEvent[]);
+    try { setEvents(await api.listEvents()); } catch (e: any) { toast.error(e.message); }
   };
   useEffect(() => { load(); }, []);
 
   const add = async () => {
-    const { error } = await supabase.from("events").insert({
-      title: "Նոր իրադարձություն",
-      event_time: new Date().toISOString(),
-      address: "Հասցե",
-      display_order: events.length + 1,
-    });
-    if (error) return toast.error(error.message);
-    load();
+    try {
+      await api.createEvent({
+        title: "Նոր իրադարձություն",
+        event_time: new Date().toISOString(),
+        address: "Հասցե",
+        description: null,
+        display_order: events.length + 1,
+      });
+      load();
+    } catch (e: any) { toast.error(e.message); }
   };
 
   const upd = (id: string, patch: Partial<WeddingEvent>) => {
@@ -40,20 +41,18 @@ function EventsPage() {
 
   const save = async (ev: WeddingEvent) => {
     setBusy(true);
-    const { error } = await supabase.from("events").update({
-      title: ev.title, event_time: ev.event_time, address: ev.address,
-      description: ev.description, display_order: ev.display_order,
-    }).eq("id", ev.id);
-    setBusy(false);
-    if (error) return toast.error(error.message);
-    toast.success("Պահպանված");
+    try {
+      await api.updateEvent(ev.id, {
+        title: ev.title, event_time: ev.event_time, address: ev.address,
+        description: ev.description, display_order: ev.display_order,
+      });
+      toast.success("Պահպանված");
+    } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
   };
 
   const del = async (id: string) => {
     if (!confirm("Ջնջե՞լ")) return;
-    const { error } = await supabase.from("events").delete().eq("id", id);
-    if (error) return toast.error(error.message);
-    load();
+    try { await api.deleteEvent(id); load(); } catch (e: any) { toast.error(e.message); }
   };
 
   return (

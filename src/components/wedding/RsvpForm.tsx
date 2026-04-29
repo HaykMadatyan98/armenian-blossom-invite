@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { z } from "zod";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,20 +41,21 @@ export function RsvpForm({ events, onDone }: { events: WeddingEvent[]; onDone: (
       return;
     }
     setSubmitting(true);
-    const { error } = await supabase.from("rsvps").insert({
-      guest_name: parsed.data.guest_name,
-      side: parsed.data.side,
-      attending: parsed.data.attending === "yes",
-      guest_count: parsed.data.guest_count,
-      event_ids: parsed.data.event_ids,
-    });
-    setSubmitting(false);
-    if (error) {
-      toast.error("Չհաջողվեց ուղարկել");
-      return;
+    try {
+      await api.submitRsvp({
+        guest_name: parsed.data.guest_name,
+        side: parsed.data.side,
+        attending: parsed.data.attending === "yes",
+        guest_count: parsed.data.guest_count,
+        event_ids: parsed.data.event_ids,
+      });
+      toast.success("Շնորհակալություն!");
+      onDone();
+    } catch (err: any) {
+      toast.error(err.message || "Չհաջողվեց ուղարկել");
+    } finally {
+      setSubmitting(false);
     }
-    toast.success("Շնորհակալություն!");
-    onDone();
   };
 
   return (
