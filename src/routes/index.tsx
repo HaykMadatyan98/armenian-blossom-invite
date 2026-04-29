@@ -20,11 +20,10 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { settings, events, loading } = useWeddingData();
+  const { settings, events, loading, error } = useWeddingData();
   const [opened, setOpened] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  const { error } = useWeddingData();
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center bg-gradient-soft text-muted-foreground">Բեռնվում է...</div>;
   }
