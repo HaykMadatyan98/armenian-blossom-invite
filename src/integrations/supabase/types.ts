@@ -22,6 +22,9 @@ export type Database = {
           display_order: number
           event_time: string
           id: string
+          latitude: number | null
+          longitude: number | null
+          map_url: string | null
           title: string
         }
         Insert: {
@@ -31,6 +34,9 @@ export type Database = {
           display_order?: number
           event_time: string
           id?: string
+          latitude?: number | null
+          longitude?: number | null
+          map_url?: string | null
           title: string
         }
         Update: {
@@ -40,6 +46,9 @@ export type Database = {
           display_order?: number
           event_time?: string
           id?: string
+          latitude?: number | null
+          longitude?: number | null
+          map_url?: string | null
           title?: string
         }
         Relationships: []
